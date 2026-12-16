@@ -636,6 +636,20 @@ function pctCell(r, id, S){
   if (!h || !h.asof || !S.stlm || h.asof <= S.stlm || r.pct===null || Math.abs(h.pct - r.pct) < 0.05) return base;
   return `<b>${fmt(h.pct)}</b><div class="pv">지분율만 ${dshort(h.asof)} 기준<br>(${esc(S.basis)} ${base})</div>`;
 }
+/* 계열사 상세: 해당 회사의 주주 구성(지배구조도 데이터) */
+function holderNode(nm){ const k = nrm(nm); const n = DATA.nodes.find(x => nrm(x.name)===k || nrm(x.short)===k); return n ? n.id : null; }
+function holdersBlock(id){
+  const hs = (N[id].holders||[]).slice().sort((a,b)=>(b.pct||0)-(a.pct||0)); if (!hs.length) return "";
+  const sum = hs.reduce((a,x)=>a+(x.pct||0),0), mx = Math.max(...hs.map(x=>x.pct||0),1);
+  const rows = hs.map(x => { const nid = holderNode(x.name);
+    const link = nid && nid!==id ? (SUBS[nid] ? `<span class="drill" onclick="openSubs('${nid}',true)">주주사 보기 ›</span>` : `<span class="drill" onclick="focusNodes(['${nid}','${id}'],'${esc(x.name)} → ${esc(N[id].name)}')">구조도 ›</span>`) : "";
+    return `<tr><td class="l">${esc(x.name)}</td><td class="l"><span class="bvbar" style="width:${Math.max(2,Math.round(160*(x.pct||0)/mx))}px"></span><b>${fmt(x.pct)}</b></td><td>${dshort(x.asof)}</td><td class="l" style="font-size:11.5px;color:#6B6A66">${esc(x.src)}${x.auto?"":" <span style='color:#F37321'>[수동]</span>"}</td><td>${link}</td></tr>`; }).join("");
+  const rest = 100 - sum;
+  return `<h2 style="font-size:14px;margin-top:14px">주주 구성 <span class="pill">지배구조도 기준 · 표시 주주 합계 ${fmt(sum)}%</span></h2>
+    <table class="t"><tr><th>주주</th><th style="width:30%">지분율(%)</th><th>기준일</th><th>출처</th><th></th></tr>${rows}` +
+    (rest > 0.05 ? `<tr><td class="l" style="color:#6B6A66">표시 외 주주(소액주주·자기주식 등)</td><td class="l" style="color:#6B6A66">${fmt(rest)}</td><td></td><td></td><td></td></tr>` : "") + `</table>` +
+    ((N[id].notes||[]).length ? `<ul class="notes" style="margin-top:6px">${N[id].notes.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>` : "");
+}
 function subsList(){
   const order = DATA.nodes.filter(n => SUBS[n.id]).map(n => n.id);
   const cats = [["hold","지주·지배회사"],["defense","방산·조선·에너지"],["finance","금융"],["service","라이프"],["tech","테크"]];
@@ -662,6 +676,7 @@ function openSubs(id, push){
      <span class="drill" style="margin-left:auto" onclick="focusNodes(['${id}'],'${esc(n.name)}')">지배구조도에서 보기 ›</span></h2>`;
   if (S.note) h += `<div class="focusbar" style="display:block">${esc(S.note)}</div>`;
   h += `<div class="sumchips"><div><b>${rows.length}</b>전체 출자</div><div><b>${cnt("group")}</b>그룹 계열</div><div><b>${cnt("sub_dom")}</b>국내 자회사·관계사</div><div><b>${cnt("sub_ovs")}</b>해외 법인</div><div><b>${cnt("other")}</b>기타 투자</div><div><b>${eok(tot)}</b>장부가 합계(억원)</div></div>`;
+  h += holdersBlock(id);
   ["group","sub_dom","sub_ovs"].forEach(g => { const l = rows.filter(r=>r.group===g); if (l.length) h += `<h2 style="font-size:14px;margin-top:14px">${GL[g]} <span class="pill">${l.length}개</span></h2>` + table(l); });
   const o = rows.filter(r=>r.group==="other");
   if (o.length) h += `<details class="oth"${ctlCount(id)===0?" open":""}><summary>${GL.other} — ${o.length}개 (펼치기)</summary>${table(o)}</details>`;
